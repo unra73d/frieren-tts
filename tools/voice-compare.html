@@ -1,0 +1,322 @@
+<!DOCTYPE html>
+<html lang="uk"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width">
+<title>Порівняння голосів</title>
+<style>
+:root{--bg:#0c0c0d;--line:#2a2a2d;--dim:#8d8a84;--ink:#dcd8cf;--a:#bd8f35;--b:#7f7fc4}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 Georgia,"Times New Roman",serif}
+main{max-width:1240px;margin:auto;padding:28px 20px 60px}
+h1{font-weight:400;font-size:30px;letter-spacing:.04em;margin:0 0 18px}
+h2{font-weight:400;font-size:19px;margin:34px 0 8px}
+p{color:var(--dim);margin:4px 0 10px;max-width:80ch}
+.drops{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.drop{border:1px solid var(--line);padding:14px 16px;display:flex;gap:12px;align-items:center;flex-wrap:wrap;min-height:64px}
+.drop.over{border-color:var(--ink)}
+.key{width:14px;height:14px;border-radius:50%;flex:none}
+.name{flex:1;min-width:120px;overflow-wrap:anywhere}
+button,select,.pick{background:none;color:var(--ink);border:1px solid var(--line);font:inherit;padding:4px 12px;cursor:pointer}
+button:hover,select:hover,.pick:hover{border-color:var(--dim)}
+button:focus-visible,select:focus-visible,.pick:focus-within{outline:2px solid var(--ink);outline-offset:2px}
+button:disabled{opacity:.4;cursor:default}
+select option{background:#161618}
+.pick input{position:absolute;opacity:0;width:1px;height:1px}
+.bar{display:flex;gap:10px 18px;flex-wrap:wrap;margin:18px 0 10px;align-items:center}
+.bar label{color:var(--dim)}
+canvas{width:100%;display:block;border:1px solid var(--line)}
+.box{position:relative}
+.tip{position:absolute;pointer-events:none;background:#161618;border:1px solid var(--line);padding:4px 9px;font-size:13px;white-space:pre;display:none;z-index:2}
+.legend{display:flex;gap:18px;margin:6px 0;color:var(--ink);font-size:14px}
+.legend span{display:flex;gap:7px;align-items:center}
+.score{font-size:42px;line-height:1.1;font-variant-numeric:tabular-nums}
+.wide{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}
+td,th{border-bottom:1px solid var(--line);padding:6px 10px 6px 0;text-align:right;font-weight:400}
+td:first-child,th:first-child{text-align:left}th{color:var(--dim)}td small{color:var(--dim);display:block}
+#err{color:var(--ink);border-left:3px solid var(--ink);padding-left:10px}
+#out[hidden]{display:none}
+@media(max-width:700px){.drops{grid-template-columns:1fr}}
+.how{border-left:1px solid #4a4a4e;padding-left:12px;margin-top:10px}
+dt{margin-top:14px}dd{margin:2px 0 0;color:var(--dim);max-width:80ch}
+</style></head><body><main>
+<h1>Порівняння голосів</h1>
+<div class="drops">
+<div class="drop" data-i="0"><i class="key" style="background:var(--a)"></i><span class="name">Голос A: перетягни файл сюди</span><label class="pick">Вибрати<input type="file" accept="audio/*"></label><button disabled>Грати</button></div>
+<div class="drop" data-i="1"><i class="key" style="background:var(--b)"></i><span class="name">Голос B: перетягни файл сюди</span><label class="pick">Вибрати<input type="file" accept="audio/*"></label><button disabled>Грати</button></div>
+</div>
+<p id="err" hidden></p>
+<div id="out" hidden>
+<h2>Схожість тембру</h2><div class="score" id="score"></div>
+<p id="same"></p><p>Косинус між середніми формами спектра (MFCC). 1 означає однакове забарвлення. У пробах той самий голос на різних фразах давав близько 0,98, інші схожі голоси 0,90–0,92. Це підказка, а не доказ, що говорить та сама людина: на неї впливають мікрофон, шум і слова.</p>
+<div class="bar">
+<label>Вигляд <select id="view"><option value="over">Накладання</option><option value="side">Окремо</option><option value="diff">Різниця A − B</option><option value="polar">Коло (час по колу, частота від центру)</option><option value="wave">Вейвлети, що пристосовуються (суперлети)</option><option value="ac">Автокореляція (висота)</option><option value="ceps">Кепстр (чистота тону)</option><option value="mfcc">MFCC (форма звуку)</option></select></label>
+<label>Частота <select id="scale"><option value="mel">як чує вухо (mel)</option><option value="log">логарифмічна</option><option value="lin">лінійна</option></select></label>
+<label>До <select id="top"><option>4000</option><option selected>8000</option><option>12000</option></select> Гц</label>
+<label>Час <select id="time"><option value="dtw">вирівняти за звуками (однаковий текст)</option><option value="fit">розтягнути до однієї довжини</option><option value="raw">як є</option></select></label>
+<button id="save">Зберегти картинку</button></div>
+<div class="legend" id="leg"></div>
+<div class="box"><canvas id="spec" height="460"></canvas><div class="tip"></div></div><p class="how" id="how"></p>
+<h2>Середній спектр, дБ</h2>
+<div class="legend"><span><i class="key" style="background:var(--a)"></i>A</span><span><i class="key" style="background:var(--b)"></i>B</span></div>
+<div class="box"><canvas id="ltas" height="300"></canvas><div class="tip"></div></div>
+<p class="how">Скільки енергії голос у середньому має на кожній частоті. Дивись не на окремі зубці, а де одна лінія довго тримається над іншою. Вище ліворуч, до 300 Гц: голос глибший. Вище на 2–5 кГц: дзвінкіший. Вище після 6 кГц: більше повітря й шипіння. Різниця менша за 2 дБ зазвичай непомітна.</p>
+<h2>Мовний тракт: резонанси (LPC), дБ</h2><div class="legend"><span><i class="key" style="background:var(--a)"></i>A</span><span><i class="key" style="background:var(--b)"></i>B</span></div>
+<div class="box"><canvas id="lpc" height="280"></canvas><div class="tip"></div></div>
+<p class="how">Та сама крива, але без голосових зв’язок: лише те, як звук забарвлюють горло, рот і губи. Горби це форманти F1–F4. Однакове положення горбів означає схожу форму рота. Вужчі й вищі горби на 2,5–4,5 кГц дають дзвінкість, широкі й пласкі звучать глухо.</p>
+<h2>Форма мовного тракту</h2><div class="legend"><span><i class="key" style="background:var(--a)"></i>A</span><span><i class="key" style="background:var(--b)"></i>B</span></div>
+<div class="box"><canvas id="tube" height="220"></canvas><div class="tip"></div></div>
+<p class="how">Рот як труба з дванадцяти кілець: ліворуч гортань, праворуч губи. Що ширше, то просторіше в цьому місці. Це груба модель, порахована зі звуку, а не знімок горла. Порівнюй загальний силует: де одна труба вужча за іншу на багатьох кільцях поспіль, там голоси й різняться.</p>
+<h2>Карта голосних: F1 і F2, Гц</h2><div class="legend"><span><i class="key" style="background:var(--a)"></i>A</span><span><i class="key" style="background:var(--b)"></i>B</span></div>
+<div class="box"><canvas id="vowels" height="380"></canvas><div class="tip"></div></div>
+<p class="how">Кожна крапка це мить голосного звуку, велика крапка це середина. Ліворуч угорі «і», праворуч угорі «у», внизу «а». Якщо хмари лежать одна на одній, голосні вимовляються однаково. Зсув усієї хмари означає інший рот або акцент, а менша хмара означає мляву вимову.</p>
+<h2>Висота голосу в часі, Гц</h2>
+<div class="legend"><span><i class="key" style="background:var(--a)"></i>A</span><span><i class="key" style="background:var(--b)"></i>B</span></div>
+<div class="box"><canvas id="pitch" height="240"></canvas><div class="tip"></div></div>
+<p class="how">Мелодія мови. Розриви це паузи й глухі звуки, там висоти нема. Дивись на форму: сумний голос зазвичай рівний і сповзає донизу, жвавий стрибає. Одинокі голки вниз майже завжди помилка визначення, а не голос.</p>
+<h2>Переходи через нуль (ZCR), тисяч за секунду</h2><div class="legend"><span><i class="key" style="background:var(--a)"></i>A</span><span><i class="key" style="background:var(--b)"></i>B</span></div>
+<div class="box"><canvas id="zcr" height="200"></canvas><div class="tip"></div></div>
+<p class="how">Скільки разів за секунду хвиля міняє знак. Низько: голосні. Гострі піки: «с», «ш», «ч», «ц». Вищі піки означають різкіші шиплячі, а піки в різних місцях при однаковому тексті показують різну вимову.</p>
+<h2>Середні MFCC</h2><div class="legend"><span><i class="key" style="background:var(--a)"></i>A</span><span><i class="key" style="background:var(--b)"></i>B</span></div>
+<div class="box"><canvas id="mfccs" height="220"></canvas><div class="tip"></div></div>
+<p class="how">Паспорт тембру з дев’ятнадцяти чисел, саме з нього рахується оцінка схожості. Перші числа описують загальний нахил (глухий чи яскравий голос), дальші щораз дрібніші деталі. Що ближче лінії, то схожіше забарвлення. Самі значення поодинці нічого не кажуть.</p>
+<h2>Числа</h2><p class="how">Останній стовпчик показує, наскільки A більше за B. Щоб зрозуміти, чи різниця справжня, порівняй спершу два записи того самого голосу: усе, що стрибає там так само, це випадковість.</p><div class="wide"><table id="tab"></table></div>
+</div>
+<h2>Що роблять ці алгоритми</h2><dl><dt>FFT (перетворення Фур’є)</dt><dd>Бере коротенький шматок звуку й каже, які частоти в ньому є і наскільки гучні. Як призма, що розкладає світло на кольори. Один шматок дає один знімок частот на цю мить.</dd><dt>Спектрограма</dt><dd>Багато таких знімків поспіль, поставлених поруч. Виходить картина, де видно, як частоти міняються в часі. Обмеження: довгий шматок точно розрізняє частоти, але змазує час, короткий навпаки.</dd><dt>Mel</dt><dd>Перемальовує шкалу частот так, як чує вухо: внизу ми розрізняємо дрібні зміни, вгорі лише великі. Тому низ розтягнуто, а верх стиснуто.</dd><dt>Вейвлети й суперлети</dt><dd>Замість однакового шматка для всіх частот прикладають до звуку коротку хвильку, стиснуту чи розтягнуту під кожну частоту. Суперлет прикладає кілька хвильок різної довжини й бере те, з чим згодні всі. Так видно і точну мить, і точну частоту.</dd><dt>Автокореляція</dt><dd>Зсуває запис відносно самого себе й дивиться, коли він знову збігається. Голосний звук повторюється сотні разів за секунду, тож відстань до збігу дає висоту голосу, а якість збігу показує, наскільки тон чистий.</dd><dt>ZCR (переходи через нуль)</dt><dd>Рахує, скільки разів хвиля перетнула середину. Найпростіший спосіб відрізнити «а» (мало) від «с» (дуже багато).</dd><dt>Кепстр</dt><dd>Робить Фур’є ще раз, уже від спектра. Рівномірні смужки гармонік перетворюються на один пік, а форма рота лишається окремо. Так голосові зв’язки відділяють від рота.</dd><dt>LPC (лінійне передбачення)</dt><dd>Вчиться вгадувати наступну точку хвилі за кількома попередніми. Те, що вдалося вгадати, це вплив рота й горла, решта це поштовхи зв’язок. З вгаданого виходить форма мовного тракту.</dd><dt>Форманти</dt><dd>Резонанси рота, які знаходить LPC. F1 і F2 залежать від того, який голосний ти кажеш, F3 і F4 переважно від того, хто каже.</dd><dt>MFCC</dt><dd>Стискає спектр, яким його чує вухо, до пари десятків чисел: загальний нахил, великі горби, дрібні деталі. Висоту голосу майже відкидає, лишає забарвлення. Старі системи розпізнавання мови й людини стояли саме на цьому.</dd><dt>DTW (вирівнювання в часі)</dt><dd>Двоє кажуть те саме з різною швидкістю. DTW місцями розтягує один запис, щоб однакові звуки стали один навпроти одного, і тільки тоді порівнює.</dd><dt>Впізнавання людини</dt><dd>Сучасні системи навчають нейромережу перетворювати запис на відбиток голосу й порівнюють відбитки. Тут цього нема: потрібна модель на десятки мегабайтів. Оцінка вгорі зроблена старим способом, через MFCC.</dd></dl>
+</main>
+<script>
+"use strict";
+const RATE=24000,WIN=1024,HOP=240,NFFT=2048,BINS=NFFT/2+1,MEL=40,$=s=>document.querySelector(s);
+const COLOR=[[189,143,53],[127,127,196]],css=c=>`rgb(${c})`,voices=[null,null];
+let path=null,playing=null,ctx=null;
+
+// --- the maths ---
+const cosT=new Float64Array(NFFT/2),sinT=new Float64Array(NFFT/2),rev=new Uint16Array(NFFT);
+for(let i=0;i<NFFT/2;i++){cosT[i]=Math.cos(2*Math.PI*i/NFFT);sinT[i]=Math.sin(2*Math.PI*i/NFFT)}
+for(let i=0,b=Math.log2(NFFT);i<NFFT;i++)rev[i]=rev[i>>1]>>1|(i&1)<<b-1;
+function fft(re,im){
+  for(let i=0;i<NFFT;i++)if(rev[i]>i){[re[i],re[rev[i]]]=[re[rev[i]],re[i]];[im[i],im[rev[i]]]=[im[rev[i]],im[i]]}
+  for(let n=2;n<=NFFT;n*=2)for(let s=0,h=n/2,st=NFFT/n;s<NFFT;s+=n)for(let k=0;k<h;k++){
+    const c=cosT[k*st],d=sinT[k*st],p=s+k,q=p+h,x=re[q]*c+im[q]*d,y=im[q]*c-re[q]*d;
+    re[q]=re[p]-x;im[q]=im[p]-y;re[p]+=x;im[p]+=y}
+}
+const hann=Float64Array.from({length:WIN},(_,i)=>.5-.5*Math.cos(2*Math.PI*i/WIN));
+const toMel=f=>2595*Math.log10(1+f/700),toHz=m=>700*(10**(m/2595)-1);
+const edges=Array.from({length:MEL+2},(_,i)=>toHz(toMel(60)+(toMel(8000)-toMel(60))*i/(MEL+1))*NFFT/RATE);
+const windowAC=(()=>{const re=new Float64Array(NFFT),im=new Float64Array(NFFT);re.set(hann);fft(re,im);
+  for(let i=0;i<NFFT;i++){re[i]=re[i]**2+im[i]**2;im[i]=0}fft(re,im);return re.map(x=>x/re[0])})();
+const mean=a=>a.length?a.reduce((x,y)=>x+y,0)/a.length:NaN;
+const quant=(a,q)=>{const s=Float64Array.from(a).sort();return s.length?s[Math.min(s.length-1,Math.floor(q*s.length))]:NaN};
+
+// tract finds the resonances of the mouth by linear prediction, from the spectrum below 5.5 kHz.
+const LOW=469,ORDER=12,ENV=256,lowRate=2*LOW*RATE/NFFT;
+const cosine=Array.from({length:ORDER+1},(_,j)=>Float64Array.from({length:LOW+1},(_,k)=>Math.cos(Math.PI*j*k/LOW)));
+const cosE=Array.from({length:ORDER+1},(_,j)=>Float64Array.from({length:ENV},(_,k)=>Math.cos(Math.PI*j*k/ENV))),sinE=Array.from({length:ORDER+1},(_,j)=>Float64Array.from({length:ENV},(_,k)=>Math.sin(Math.PI*j*k/ENV)));
+function tract(p){
+  const r=cosine.map(c=>{let s=0;for(let k=0;k<=LOW;k++)s+=p[k]*(1.9025-1.9*cosine[1][k])*c[k]*(k%LOW?2:1);return s});r[0]*=1.0001;
+  let a=[1],e=r[0];const area=[1];
+  for(let i=1;i<=ORDER;i++){let s=0;for(let j=0;j<i;j++)s+=a[j]*r[i-j];const k=-s/e,b=[...a,0];for(let j=1;j<=i;j++)b[j]+=k*(a[i-j]);a=b;e*=1-k*k;area.push(area[i-1]*(1+k)/(1-k))}
+  const env=new Float32Array(ENV);for(let k=0;k<ENV;k++){let c=0,s=0;for(let j=0;j<=ORDER;j++){c+=a[j]*cosE[j][k];s+=a[j]*sinE[j][k]}env[k]=10*Math.log10(e/(c*c+s*s)+1e-12)}
+  const peaks=[],width=[],hz=lowRate/2/ENV;
+  for(let k=8;k<ENV-3;k++)if(env[k]>env[k-1]&&env[k]>=env[k+1]){const d=env[k-1]-2*env[k]+env[k+1],o=(env[k-1]-env[k+1])/2/d;let l=k,h=k;while(l>0&&env[l]>env[k]-3)l--;while(h<ENV-1&&env[h]>env[k]-3)h++;peaks.push((k+o)*hz);width.push(2*Math.min(k-l,h-k)*hz)}
+  return{env,peaks,width,area};
+}
+function analyse(x){
+  const n=Math.max(1,Math.floor((x.length-WIN)/HOP)+1),v={n,db:[],ceps:[],mfcc:[],f0:[],hnr:[],level:[],cpp:[],ac:[],zcr:[],env:[],form:[],band:[],tube:[]},P=[];
+  for(let t=0;t<n;t++){
+    const re=new Float64Array(NFFT),im=new Float64Array(NFFT);let m=0,e=0,z=0;
+    for(let i=0;i<WIN;i++)m+=(x[t*HOP+i]||0)/WIN;
+    for(let i=0;i<WIN;i++){const s=(x[t*HOP+i]||0)-m;e+=s*s/WIN;re[i]=s*hann[i];if(i&&(s<0)!=(((x[t*HOP+i-1]||0)-m)<0))z++}
+    v.zcr.push(z*RATE/WIN);
+    fft(re,im);
+    const p=new Float64Array(BINS),db=new Float32Array(BINS);
+    for(let i=0;i<NFFT;i++){const q=re[i]**2+im[i]**2+1e-12;if(i<BINS){p[i]=q;db[i]=10*Math.log10(q)}re[i]=q;im[i]=0}
+    const l=re.map(Math.log10);
+    fft(re,im); // autocorrelation: how well the sound repeats itself
+    let best=0,lag=0,top=0;
+    for(let k=Math.floor(RATE/450);k<=RATE/70;k++){const r=re[k]/re[0]/windowAC[k],q=r-.06*Math.log2(k*450/RATE);if(q>top){top=q;best=r;lag=k}} // the shorter of two equal periods
+    if(lag){const y=k=>re[k]/windowAC[k],a=y(lag-1),b=y(lag),c=y(lag+1),d=a-2*b+c;if(d<0)lag+=Math.max(-.5,Math.min(.5,(a-c)/2/d))}
+    v.ac.push(Float32Array.from({length:345},(_,k)=>re[k]/re[0]/windowAC[k]));
+    const o=tract(p);v.env.push(o.env);v.form.push(o.peaks);v.band.push(o.width);v.tube.push(o.area);
+    const li=new Float64Array(NFFT);fft(l,li);
+    const c=new Float32Array(400);for(let k=0;k<400;k++)c[k]=Math.abs(l[k])*10/NFFT;
+    const range=c.slice(Math.floor(RATE/450),Math.floor(RATE/70));
+    const mel=[];
+    for(let b=0;b<MEL;b++){let s=0,w=0;const[a,m2,z]=edges.slice(b,b+3);
+      for(let k=Math.ceil(a);k<=z;k++){const g=k<m2?(k-a)/(m2-a):(z-k)/(z-m2);s+=g*p[k];w+=g}mel.push(10*Math.log10(s/(w||1)+1e-12))}
+    v.mfcc.push(Array.from({length:20},(_,j)=>{let s=0;for(let b=0;b<MEL;b++)s+=mel[b]*Math.cos(Math.PI*j*(b+.5)/MEL);return s/MEL}));
+    v.level.push(10*Math.log10(e+1e-12));v.db.push(db);v.ceps.push(c);v.cpp.push(Math.max(...range)-quant(range,.5));P.push(p);
+    const r=Math.min(.9999,Math.max(.001,best));v.f0.push(best>.6?RATE/lag:0);v.hnr.push(10*Math.log10(r/(1-r)));
+  }
+  const loud=quant(v.level,.95);v.on=v.level.map(l=>l>loud-30);
+  v.f0=v.f0.map((f,t)=>v.on[t]?f:0);
+  v.f0=v.f0.map((f,t)=>{if(!f)return 0;const near=v.f0.slice(Math.max(0,t-6),t+7).filter(x=>x),m=quant(near,.5);return near.length>4&&Math.abs(Math.log2(f/m))>.35?0:f}); // lone octave errors
+  const voiced=[...v.f0.keys()].filter(t=>v.f0[t]>0),sum=new Float64Array(BINS);
+  for(let t=0;t<n;t++)if(v.on[t])for(let k=0;k<BINS;k++)sum[k]+=P[t][k];
+  const all=mean([...sum])*BINS,band=(a,b)=>{let s=0;for(let k=Math.ceil(a*NFFT/RATE);k<b*NFFT/RATE;k++)s+=sum[k];return 10*Math.log10(s/all+1e-12)};
+  v.ltas=[];for(let m=toMel(60);m<toMel(12000);m+=28){const f=toHz(m),z=toHz(m+28);v.ltas.push([Math.sqrt(f*z),band(f,Math.max(z,f+2*RATE/NFFT))-10*Math.log10(Math.max(z-f,2*RATE/NFFT)/100)])}
+  const mid=quant(voiced.map(t=>v.f0[t]),.5),st=voiced.map(t=>12*Math.log2(v.f0[t]/mid));
+  let flux=[];for(let t=1;t<n;t++)if(v.f0[t]&&v.f0[t-1]){let s=0,c=0;for(let k=17;k<512;k++){s+=(v.db[t][k]-v.db[t-1][k])**2;c++}flux.push(Math.sqrt(s/c))}
+  let cn=0,cd=0;for(let k=0;k<8000*NFFT/RATE;k++){cn+=sum[k]*k*RATE/NFFT;cd+=sum[k]}
+  v.mean=v.mfcc[0].map((_,j)=>mean(v.mfcc.filter((_,t)=>v.on[t]).map(m=>m[j])));
+  v.peak=Math.max(...v.db.map(d=>Math.max(...d)));
+  const good=voiced.filter(t=>v.form[t].length>=4&&v.form[t][3]<5200),fq=n=>quant(good.map(t=>v.form[t][n]),.5),fw=n=>quant(good.map(t=>v.band[t][n]),.5);
+  const pairs=voiced.filter(t=>v.f0[t+1]),jit=quant(pairs.map(t=>100*Math.abs(v.f0[t+1]/v.f0[t]-1)),.5),shim=quant(pairs.map(t=>Math.abs(v.level[t+1]-v.level[t])),.5);
+  v.good=good;v.lpc=Array.from({length:ENV},(_,k)=>mean(voiced.map(t=>v.env[t][k]-v.level[t])));
+  v.shape=Array.from({length:ORDER},(_,j)=>quant(voiced.map(t=>Math.log(v.tube[t][j])),.5)).map(Math.exp);{const g=Math.exp(mean(v.shape.map(Math.log)));v.shape=v.shape.map(a=>a/g)}
+  v.stats=[["Тривалість, с","",x.length/RATE,2],["Висота, Гц","посередині, без пауз",mid,0],["Розмах інтонації, півтонів","від 10% до 90%",quant(st,.9)-quant(st,.1),1],
+    ["Дзвінкість, дБ","2–5 кГц проти 80–1000 Гц",band(2000,5000)-band(80,1000),1],["Повітря, дБ","6–10 кГц проти 80–1000 Гц",band(6000,10000)-band(80,1000),1],["Глибина, дБ","80–300 Гц проти 300–1000 Гц",band(80,300)-band(300,1000),1],
+    ["Центр спектра, Гц","вище, отже яскравіше",cn/cd,0],["Чистота тону, дБ","гармоніки проти шуму",mean(voiced.map(t=>v.hnr[t])),1],["Кепстральний пік, дБ","виразність основного тону",mean(voiced.map(t=>v.cpp[t])),2],
+    ["Різкість переходів, дБ","зміна спектра за 10 мс",mean(flux),2],["Паузи, %","",100*mean(v.on.map(o=>o?0:1)),0],
+    ["Форманти F1 / F2, Гц","горло і язик: F1",fq(0),0],["","F2",fq(1),0],["Форманти F3 / F4, Гц","особистість голосу: F3",fq(2),0],["","F4",fq(3),0],["Ширина F3, Гц","вужче, отже дзвінкіше",fw(2),0],["Ширина F4, Гц","вужче, отже дзвінкіше",fw(3),0],
+    ["Довжина мовного тракту, см","оцінка за F3 і F4",mean([35000*5/4/fq(2),35000*7/4/fq(3)]),1],["Автокореляція","наскільки хвиля повторює себе, до 1",mean(voiced.map(t=>v.ac[t][Math.round(RATE/v.f0[t])])),2],
+    ["ZCR голосних, разів за с","",quant(voiced.map(t=>v.zcr[t]),.5),0],["ZCR глухих, разів за с","різкість шиплячих",quant([...v.on.keys()].filter(t=>v.on[t]&&!v.f0[t]).map(t=>v.zcr[t]),.5),0],
+    ["Дрож висоти, %","між сусідніми кадрами",jit,2],["Дрож гучності, дБ","між сусідніми кадрами",shim,2]];
+  return v;
+}
+// Loudness and the first few MFCC of the recording as a whole say little about who speaks, so c0 is left out.
+function likeness(a,b){let p=0,q=0,r=0;for(let j=1;j<20;j++){const w=1+9.5*Math.sin(Math.PI*j/19),x=a.mean[j]*w,y=b.mean[j]*w;p+=x*y;q+=x*x;r+=y*y}return p/Math.sqrt(q*r)}
+function align(a,b,how){
+  const N=a.n,M=b.n;
+  if(how=="raw")return Array.from({length:Math.max(N,M)},(_,t)=>[t,t]);
+  if(how=="fit"||N*M>4e7){const L=Math.max(N,M);return Array.from({length:L},(_,t)=>[Math.floor(t*N/L),Math.floor(t*M/L)])}
+  const norm=v=>v.mfcc.map(m=>m.slice(1,14).map((x,j)=>x-v.mean[j+1])),A=norm(a),B=norm(b),W=M+1,D=new Float32Array((N+1)*W).fill(Infinity),S=new Uint8Array((N+1)*W);D[0]=0;
+  for(let i=1;i<=N;i++)for(let j=1;j<=M;j++){let d=0;for(let k=0;k<13;k++)d+=(A[i-1][k]-B[j-1][k])**2;d=Math.sqrt(d);
+    const x=D[(i-1)*W+j-1]+d,y=D[(i-1)*W+j]+1.1*d,z=D[i*W+j-1]+1.1*d,m=Math.min(x,y,z);D[i*W+j]=m;S[i*W+j]=m==x?0:m==y?1:2}
+  const out=[];for(let i=N,j=M;i&&j;){out.push([i-1,j-1]);const s=S[i*W+j];if(s!=2)i--;if(s!=1)j--}
+  return out.reverse();
+}
+
+// superlets: wavelets that become longer where the pitch is higher, so that both time and frequency stay sharp
+const makeFFT=n=>{const c=new Float64Array(n/2),s=new Float64Array(n/2);for(let i=0;i<n/2;i++){c[i]=Math.cos(2*Math.PI*i/n);s[i]=Math.sin(2*Math.PI*i/n)}
+  return(re,im)=>{for(let i=1,j=0;i<n;i++){let b=n>>1;for(;j&b;b>>=1)j^=b;j^=b;if(i<j){[re[i],re[j]]=[re[j],re[i]];[im[i],im[j]]=[im[j],im[i]]}}
+    for(let m=2;m<=n;m*=2)for(let a=0,h=m/2,t=n/m;a<n;a+=m)for(let k=0;k<h;k++){const p=a+k,q=p+h,x=re[q]*c[k*t]+im[q]*s[k*t],y=im[q]*c[k*t]-re[q]*s[k*t];re[q]=re[p]-x;im[q]=im[p]-y;re[p]+=x;im[p]+=y}}};
+const WAVES=110,waveHz=k=>80*(12000/80*.95)**(k/(WAVES-1)),plans={};
+function wavelets(v){
+  if(v.wave)return;const x=v.audio.subarray(0,20*RATE);let n=1;while(n<x.length)n*=2;
+  const re=new Float64Array(n),im=new Float64Array(n);re.set(x);makeFFT(n)(re,im);v.wave=Array.from({length:Math.min(v.n,Math.floor(x.length/HOP))},()=>new Float32Array(WAVES));v.wpeak=-1e9;
+  for(let k=0;k<WAVES;k++){const f=waveHz(k),deep=1+Math.max(0,Math.min(2,Math.log2(f/200)/1.8)),orders=[4,8,14].map((c,i)=>[c,Math.max(0,Math.min(1,deep-i))/deep]).filter(o=>o[1]);
+    for(const[cyc,part]of orders){const sd=f/cyc,lo=Math.max(1,Math.floor((f-3*sd)*n/RATE)),hi=Math.min(n/2,Math.ceil((f+3*sd)*n/RATE));let m=256;while(m<hi-lo+1)m*=2;
+      const a=new Float64Array(m),b=new Float64Array(m);for(let i=lo;i<=hi;i++){const g=Math.exp(-.5*((i*RATE/n-f)/sd)**2);a[i-lo]=re[i]*g;b[i-lo]=-im[i]*g}
+      (plans[m]||=makeFFT(m))(a,b);
+      v.wave.forEach((w,t)=>{const j=Math.min(m-1,Math.round((t*HOP+WIN/2)*m/n));w[k]+=10*Math.log10(a[j]**2+b[j]**2+1e-9)*part})}}
+  for(const w of v.wave)for(let k=0;k<WAVES;k++)w[k]+=5*Math.log2(waveHz(k)/500); // speech is much weaker at the top
+  for(const w of v.wave)for(const q of w)if(q>v.wpeak)v.wpeak=q;
+}
+const HOW={
+over:"Зліва направо йде час, знизу вгору частота, яскравість це гучність. Золоте є лише в A, синє лише в B, біле в обох. Рівні горизонтальні смужки це гармоніки голосу: що вони густіші, то голос нижчий. Багато золотого на 2–5 кГц означає, що A дзвінкіший. Однакові голоси з однаковим текстом дають майже білу картину.",
+side:"Ті самі спектрограми окремо. Смужки це гармоніки голосних, розмиті вертикальні стовпи це «с», «ш», «ч». Дивись, у кого смужки чіткіші й тягнуться вище: той голос чистіший і дзвінкіший. Розмиті смужки звучать «мильно».",
+diff:"Лишилося тільки те, чим голоси різняться. Золоте голосніше в A, синє в B, темне й сіре однакове. Смуга одного кольору на всю ширину означає різне забарвлення голосу. Окремі плями означають різну вимову. Золото й синь, що чергуються тонкими смужками, це просто різна висота.",
+polar:"Та сама спектрограма, скручена в коло: час іде за годинниковою стрілкою від верху, низькі частоти біля центру, високі скраю. Точні значення тут читати важче, зате загальний візерунок видно одразу: де промені не білі, там голоси розходяться.",
+wave:"Як спектрограма, але довжина вікна пристосовується: внизу коротке, щоб ловити ритм, вгорі довше, щоб розділяти близькі частоти. Тому краще видно миттєві події: вибух «п» чи «к» це тонка вертикальна риска, а межі між звуками гострі. Якщо в одного голосу ці межі розпливаються, він звучить змазано. Частота тут завжди логарифмічна.",
+ac:"Хвиля порівнюється сама з собою, зсунутою в часі. Світла доріжка показує, через який час вона повторюється, тобто висоту голосу. Яскрава й тонка: чистий тон. Тьмяна: хрип або шепіт. Друга доріжка вдвічі нижче це не другий голос, а той самий, порахований через два періоди.",
+ceps:"Спектр від спектра. Яскрава лінія це основний тон голосу, і що вона виразніша на темному тлі, то чистіше й дзвінкіше звучать зв’язки. Де лінії нема, там шепіт, шиплячий звук або пауза.",
+mfcc:"Кожен рядок це одне з дев’ятнадцяти чисел, якими описано форму звуку, знизу вгору від загального нахилу до дрібних деталей. Золоте більше за середнє цього голосу, синє менше. Дивись на ритм плям: однаковий текст дає схожий візерунок, а бліді розпливчасті плями означають мляву вимову."};
+// --- the pictures ---
+function sheet(c){const d=devicePixelRatio||1,w=c.clientWidth,h=+(c.dataset.h||=c.getAttribute("height"));c.style.height=h+"px";c.width=w*d;c.height=h*d;const g=c.getContext("2d");g.scale(d,d);g.fillStyle="#0c0c0d";g.fillRect(0,0,w,h);g.font="12px Georgia";return[g,w,h]}
+const scaleOf=k=>k=="mel"?[toMel,toHz,0]:k=="log"?[Math.log2,x=>2**x,60]:[x=>x,x=>x,0];
+const shade=(v,t,k)=>t<0||t>=v.n?0:Math.min(1,Math.max(0,(v.db[t][k]-v.peak+65)/60));
+function label(g,s,x,y,al="left"){g.fillStyle="#8d8a84";g.textAlign=al;g.fillText(s,x,y)}
+let probe=()=>"";
+function spectrogram(){
+  const[a,b]=voices,view=$("#view").value,[g,w,h]=sheet($("#spec")),top=+$("#top").value,[to,from,min]=scaleOf($("#scale").value),d=devicePixelRatio||1,L=path.length;
+  $("#how").textContent=HOW[view];
+  $("#leg").innerHTML=view=="mfcc"?`<span><i class="key" style="background:var(--a)"></i>більше за середнє</span><span><i class="key" style="background:var(--b)"></i>менше за середнє</span>`:view=="diff"?`<span><i class="key" style="background:var(--a)"></i>голосніше в A</span><span><i class="key" style="background:var(--b)"></i>голосніше в B</span><span>сіре: однаково</span>`:`<span><i class="key" style="background:var(--a)"></i>A</span><span><i class="key" style="background:var(--b)"></i>B</span>`+(view=="over"||view=="polar"?"<span>біле: обидва</span>":"");
+  const hz=y=>from(to(min||1e-9)+(to(top)-to(min||1e-9))*y),bin=f=>Math.min(BINS-1,Math.round(f*NFFT/RATE));
+  const mix=(p,q)=>[0,1,2].map(i=>12+Math.min(243,(COLOR[0][i]*p+COLOR[1][i]*q)));
+  const paint=(x0,y0,W,H,f)=>{const im=g.createImageData(Math.floor(W*d),Math.floor(H*d));for(let y=0,o=0;y<im.height;y++)for(let x=0;x<im.width;x++,o+=4){const c=f(x/im.width,1-y/im.height);im.data[o]=c[0];im.data[o+1]=c[1];im.data[o+2]=c[2];im.data[o+3]=255}g.putImageData(im,x0*d,y0*d)};
+  const at=(x,y)=>{const[i,j]=path[Math.min(L-1,Math.floor(x*L))],k=bin(hz(y));return[shade(a,i,k),shade(b,j,k)]};
+  const M=52,ticks=[100,200,500,1000,2000,3000,4000,6000,8000,10000,12000].filter(f=>f<=top&&f>=min);
+  const axis=(y0,H,name)=>{let last=1e9;for(const f of ticks){const y=y0+H-(to(f)-to(min||1e-9))/(to(top)-to(min||1e-9))*H;if(last-y<15||y<y0+6)continue;last=y;label(g,f,M-6,y+4,"right")}if(name)label(g,name,M+8,y0+16)};
+  const say=(x,y,l)=>{const[i,j]=path[Math.min(L-1,Math.max(0,Math.floor(x*L)))],f=hz(y),k=bin(f),q=(v,t)=>t<v.n?(v.db[t][k]-v.peak).toFixed(0)+" дБ":"тиша";return`${f.toFixed(0)} Гц\nA ${(i*HOP/RATE).toFixed(2)} с: ${q(a,i)}\nB ${(j*HOP/RATE).toFixed(2)} с: ${q(b,j)}`};
+  if(view=="polar"){
+    const R=h/2-6,cx=w/2,cy=h/2;paint(cx-R,cy-R,2*R,2*R,(x,y)=>{x=2*x-1;y=2*y-1;const r=Math.hypot(x,y);if(r>1||r<.12)return[12,12,13];return mix(...at((Math.atan2(x,y)/2/Math.PI+1)%1,(r-.12)/.88))});
+    g.strokeStyle="#2a2a2d";for(const f of ticks.filter(f=>f>=1000&&f%2000==0||f==1000)){const r=.12+.88*(to(f)-to(min||1e-9))/(to(top)-to(min||1e-9));g.beginPath();g.arc(cx,cy,r*R,0,7);g.stroke();label(g,f,cx+4,cy-r*R+13)}
+    probe=(X,Y)=>{const x=(X-cx)/R,y=(cy-Y)/R,r=Math.hypot(x,y);return r>1||r<.12?"":say((Math.atan2(x,y)/2/Math.PI+1)%1,(r-.12)/.88)};
+  }else if(view=="wave"){
+    wavelets(a);wavelets(b);const H=h-26,q=(v,t,y)=>v.wave[t]?v.wave[t][Math.min(WAVES-1,Math.floor(y*WAVES))]-v.wpeak:-99,f=v=>Math.min(1,Math.max(0,(v+50)/50))**1.6*.8;
+    paint(M,0,w-M,H,(x,y)=>{const[i,j]=path[Math.min(L-1,Math.floor(x*L))];return mix(f(q(a,i,y)),f(q(b,j,y)))});
+    for(const z of[100,200,500,1000,2000,5000,10000])label(g,z,M-6,H-Math.log(z/80)/Math.log(waveHz(WAVES-1)/80)*H+4,"right");label(g,"час",w-6,h-8,"right");
+    probe=(X,Y)=>{const y=1-Y/H;if(X<M||y<0||y>1)return"";const[i,j]=path[Math.min(L-1,Math.floor((X-M)/(w-M)*L))];return`${waveHz(y*(WAVES-1)).toFixed(0)} Гц\nA ${(i*HOP/RATE).toFixed(2)} с: ${q(a,i,y).toFixed(0)} дБ\nB ${(j*HOP/RATE).toFixed(2)} с: ${q(b,j,y).toFixed(0)} дБ`};
+  }else if(view=="mfcc"){
+    const H=(h-34)/2,sd=Array.from({length:20},(_,j)=>Math.sqrt(mean([a,b].flatMap(v=>v.mfcc.filter((_,t)=>v.on[t]).map(m=>(m[j]-v.mean[j])**2)))));
+    [a,b].forEach((v,n)=>{const y0=n*(H+8);paint(M,y0,w-M,H,(x,y)=>{const t=path[Math.min(L-1,Math.floor(x*L))][n],j=1+Math.min(18,Math.floor(y*19));if(t>=v.n||!v.on[t])return[12,12,13];const e=Math.max(-1,Math.min(1,(v.mfcc[t][j]-v.mean[j])/sd[j]/2)),c=COLOR[e>0?0:1];return c.map(q=>12+q*Math.abs(e))});
+      for(const j of[1,5,10,15,19])label(g,j,M-6,y0+H-(j-.5)/19*H+4,"right");label(g,n?"B":"A",M+8,y0+16)});label(g,"час",w-6,h-8,"right");
+    probe=(X,Y)=>{const n=Y>H+4?1:0,y=1-(Y-n*(H+8))/H,v=n?b:a;if(X<M||y<0||y>=1)return"";const t=path[Math.min(L-1,Math.floor((X-M)/(w-M)*L))][n],j=1+Math.floor(y*19);return t<v.n?`${n?"B":"A"} ${(t*HOP/RATE).toFixed(2)} с\nMFCC ${j}: ${v.mfcc[t][j].toFixed(2)}`:""};
+  }else if(view=="ceps"||view=="ac"){
+    const H=(h-34)/2;[a,b].forEach((v,n)=>{const m=view=="ac"?1:quant(v.cpp,.98)*1.3,y0=n*(H+8);paint(M,y0,w-M,H,(x,y)=>{const t=path[Math.min(L-1,Math.floor(x*L))][n],q=RATE/(70*(450/70)**y);if(t>=v.n)return[12,12,13];const s=view=="ac"?(v.on[t]?Math.max(0,v.ac[t][Math.round(q)])**2*.9:0):Math.min(1,Math.max(0,v.ceps[t][Math.round(q)]/m));return COLOR[n].map(c=>12+c*s*1.2)});
+      for(const f of[100,150,200,300,400])label(g,f,M-6,y0+H-Math.log(f/70)/Math.log(450/70)*H+4,"right");label(g,n?"B":"A",M+8,y0+16)});
+    probe=(X,Y)=>{const n=Y>H+4?1:0,y=1-(Y-n*(H+8))/H;if(X<M||y<0||y>1)return"";const t=path[Math.min(L-1,Math.floor((X-M)/(w-M)*L))][n];return`${n?"B":"A"} ${(t*HOP/RATE).toFixed(2)} с\nперіод відповідає ${(70*(450/70)**y).toFixed(0)} Гц`};
+    label(g,"час",w-6,h-8,"right");
+  }else{
+    const rows=view=="side"?2:1,H=(h-26-(rows-1)*8)/rows;
+    for(let n=0;n<rows;n++){const y0=n*(H+8);paint(M,y0,w-M,H,(x,y)=>{const[p,q]=at(x,y);
+      if(view=="over")return mix(p,q);
+      if(view=="side")return n?mix(0,q*1.25):mix(p*1.25,0);
+      const e=Math.max(-1,Math.min(1,(p-q)*2.2)),l=Math.max(p,q),c=COLOR[e>0?0:1],s=Math.abs(e);return[0,1,2].map(i=>12+l*(70*(1-s)+c[i]*1.15*s))});
+      axis(y0,H,rows>1?(n?"B":"A"):"")}
+    const len=$("#time").value=="raw"?L*HOP/RATE:a.n*HOP/RATE;
+    if($("#time").value!="dtw")for(let s=0;s<len;s+=len>12?2:1)label(g,s+" с",M+s/len*(w-M),h-8);else label(g,"час, вирівняний за звуками",w-6,h-8,"right");
+    probe=(X,Y)=>{const n=rows>1&&Y>H+4?1:0,y=1-(Y-n*(H+8))/H;return X<M||y<0||y>1?"":say((X-M)/(w-M),y)};
+  }
+}
+function lines(c,series,xt,yt,fx,tip){
+  const[g,w,h]=sheet(c),M=52,B=24,x=v=>M+fx(v)*(w-M-10),ys=series.flat().map(p=>p[1]).filter(isFinite),low=Math.min(...ys),lo=Math.floor((low<0||low>yt?low-1:0)/yt)*yt,hi=Math.ceil((Math.max(...ys)+1)/yt)*yt,y=v=>8+(hi-v)/(hi-lo)*(h-B-8);
+  for(let v=lo;v<=hi;v+=yt){g.strokeStyle="#2a2a2d";g.lineWidth=1;g.beginPath();g.moveTo(M,y(v));g.lineTo(w,y(v));g.stroke();label(g,v,M-6,y(v)+4,"right")}
+  for(const[v,s]of xt)label(g,s,x(v),h-6,"center");
+  series.forEach((s,n)=>{g.strokeStyle=css(COLOR[n]);g.lineWidth=2;g.lineJoin=g.lineCap="round";g.beginPath();let up=true;for(const[a,b]of s){if(!isFinite(b)){up=true;continue}up?g.moveTo(x(a),y(b)):g.lineTo(x(a),y(b));up=false}g.stroke()});
+  c.probe=X=>X<M?"":tip((X-M)/(w-M-10));
+}
+function charts(){
+  const[a,b]=voices,l=v=>(Math.log2(v)-Math.log2(80))/(Math.log2(12000)-Math.log2(80)),A=a.ltas.filter(p=>p[0]>80),B=b.ltas.filter(p=>p[0]>80);
+  lines($("#ltas"),[A,B],[100,200,500,1000,2000,5000,10000].map(f=>[f,f]),10,l,u=>{const f=2**(Math.log2(80)+u*(Math.log2(12000)-Math.log2(80))),i=A.reduce((m,p,k)=>Math.abs(Math.log(p[0]/f))<Math.abs(Math.log(A[m][0]/f))?k:m,0);return`${A[i][0].toFixed(0)} Гц\nA ${A[i][1].toFixed(1)} дБ\nB ${B[i][1].toFixed(1)} дБ\nрізниця ${(A[i][1]-B[i][1]).toFixed(1)} дБ`});
+  const near=(v,u)=>Math.min(ENV-1,Math.max(0,Math.round(u*ENV))),low=lowRate/2;
+  lines($("#lpc"),[a,b].map(v=>v.lpc.map((y,k)=>[k/ENV*low,y]).slice(6)),[500,1000,1500,2000,2500,3000,3500,4000,4500,5000].map(f=>[f,f]),10,f=>f/low,u=>{const k=near(a,u);return`${(k/ENV*low).toFixed(0)} Гц\nA ${a.lpc[k].toFixed(1)} дБ\nB ${b.lpc[k].toFixed(1)} дБ`});
+  lines($("#mfccs"),[a,b].map(v=>v.mean.slice(1).map((y,j)=>[j+1,y])),Array.from({length:19},(_,j)=>[j+1,j+1]),2,j=>(j-1)/18,u=>{const j=1+Math.round(Math.min(1,Math.max(0,u))*18);return`MFCC ${j}\nA ${a.mean[j].toFixed(2)}\nB ${b.mean[j].toFixed(2)}`});
+  {const[g,w,h]=sheet($("#tube")),x0=60,W=w-120,m=(h-30)/2,R0=Math.max(...a.shape,...b.shape)**.5;
+    [a,b].forEach((v,n)=>{const r=j=>v.shape[ORDER-1-j]**.5/R0*(m-10),P=s=>{for(let i=0;i<=ORDER*8;i++){const u=i/8-.5,j=Math.max(0,Math.min(ORDER-1,Math.floor(u))),k=Math.min(ORDER-1,j+1),t=Math.max(0,Math.min(1,u-j)),q=t*t*(3-2*t),y=m+s*(r(j)*(1-q)+r(k)*q);i?g.lineTo(x0+W*i/ORDER/8,y):g.moveTo(x0,y)}};g.strokeStyle=css(COLOR[n]);g.lineWidth=2;for(const s of[-1,1]){g.beginPath();P(s);g.stroke()}});
+    label(g,"гортань",8,m+4);label(g,"губи",w-8,m+4,"right");$("#tube").probe=X=>{const j=Math.floor((X-x0)/W*ORDER);return j<0||j>=ORDER?"":`кільце ${j+1} від гортані\nплоща A ${a.shape[ORDER-1-j].toFixed(2)}\nплоща B ${b.shape[ORDER-1-j].toFixed(2)}`}}
+  {const[g,w,h]=sheet($("#vowels")),x=f=>w-10-(Math.log2(f)-Math.log2(600))/(Math.log2(3200)-Math.log2(600))*(w-70),y=f=>10+(f-200)/900*(h-44);
+    for(const f of[300,500,700,900,1100]){g.strokeStyle="#2a2a2d";g.lineWidth=1;g.beginPath();g.moveTo(54,y(f));g.lineTo(w,y(f));g.stroke();label(g,f,48,y(f)+4,"right")}
+    for(const f of[800,1000,1500,2000,2500,3000])label(g,f,x(f),h-8,"center");label(g,"F1",8,y(300)-12);label(g,"F2",w-8,h-8,"right");
+    [a,b].forEach((v,n)=>{g.fillStyle=css(COLOR[n]);g.globalAlpha=.4;for(const t of v.good){const[p,q]=v.form[t];if(p>200&&p<1100&&q>600&&q<3200){g.beginPath();g.arc(x(q),y(p),3,0,7);g.fill()}}g.globalAlpha=1});
+    const mid=[a,b].map(v=>[0,1].map(n=>quant(v.good.map(t=>v.form[t][n]),.5)));mid.forEach(([p,q],n)=>{g.fillStyle=css(COLOR[n]);g.strokeStyle="#0c0c0d";g.lineWidth=2;g.beginPath();g.arc(x(q),y(p),9,0,7);g.fill();g.stroke()});
+    $("#vowels").probe=()=>mid.map(([p,q],n)=>`${"AB"[n]} середина: F1 ${p.toFixed(0)}, F2 ${q.toFixed(0)} Гц`).join("\n")}
+  const L=path.length,f=(n,v)=>path.map((p,t)=>[t,p[n]<v.n&&v.f0[p[n]]||NaN]);
+  lines($("#pitch"),[f(0,a),f(1,b)],[],50,t=>t/L,u=>{const p=path[Math.min(L-1,Math.max(0,Math.floor(u*L)))],s=(v,t)=>t<v.n&&v.f0[t]?v.f0[t].toFixed(0)+" Гц":"без тону";return`A ${s(a,p[0])}\nB ${s(b,p[1])}`});
+  const z=(n,v)=>path.map((p,t)=>[t,p[n]<v.n&&v.on[p[n]]?v.zcr[p[n]]/1000:NaN]);
+  lines($("#zcr"),[z(0,a),z(1,b)],[],2,t=>t/L,u=>{const p=path[Math.min(L-1,Math.max(0,Math.floor(u*L)))];return[a,b].map((v,n)=>`${"AB"[n]} ${p[n]<v.n?v.zcr[p[n]].toFixed(0):0} за с`).join("\n")});
+}
+function draw(){if(!path)return;spectrogram();charts()}
+function realign(){path=align(voices[0],voices[1],$("#time").value);
+  const[a,b]=voices,d=path.filter(([i,j])=>i<a.n&&j<b.n&&a.on[i]&&b.on[j]).map(([i,j])=>{let s=0;for(let k=1;k<20;k++)s+=2*(a.mfcc[i][k]-b.mfcc[j][k])**2;return Math.sqrt(s)});
+  $("#same").textContent=$("#time").value=="dtw"?`Якщо текст однаковий: звук у звук голоси різняться на ${mean(d).toFixed(1)} дБ (менше, отже схожіше).`:"";draw()}
+function show(){
+  if(!voices[0]||!voices[1])return;$("#out").hidden=false;
+  $("#score").textContent=likeness(...voices).toFixed(2);
+  $("#tab").innerHTML="<tr><th>Ознака</th><th>A</th><th>B</th><th>A − B</th></tr>"+voices[0].stats.map(([n,s,x,d],i)=>{const y=voices[1].stats[i][2],q=x-y;return`<tr><td>${n}<small>${s}</small></td><td>${x.toFixed(d)}</td><td>${y.toFixed(d)}</td><td>${q>0?"+":""}${q.toFixed(d)}</td></tr>`}).join("");
+  realign();
+}
+// load decodes a file, brings it to 24 kHz and one channel, and analyses it.
+async function load(i,name,data){
+  $("#err").hidden=true;
+  try{const au=await new OfflineAudioContext(1,1,RATE).decodeAudioData(data),x=new Float32Array(au.length);
+    for(let c=0;c<au.numberOfChannels;c++){const s=au.getChannelData(c);for(let k=0;k<x.length;k++)x[k]+=s[k]/au.numberOfChannels}
+    if(x.length<RATE/2)throw Error("запис коротший за пів секунди");
+    let max=60*RATE;voices[i]=analyse(x.subarray(0,max));voices[i].audio=x;
+    const d=document.querySelectorAll(".drop")[i];d.querySelector(".name").textContent=name+(x.length>max?" (перша хвилина)":"");d.querySelector("button").disabled=false;show();
+  }catch(e){$("#err").hidden=false;$("#err").textContent=`Не вдалося прочитати ${name}: ${e.message}`}
+}
+document.querySelectorAll(".drop").forEach((d,i)=>{
+  const take=async f=>f&&load(i,f.name,await f.arrayBuffer());
+  d.querySelector("input").onchange=e=>take(e.target.files[0]);
+  d.ondragover=e=>{e.preventDefault();d.classList.add("over")};d.ondragleave=()=>d.classList.remove("over");
+  d.ondrop=e=>{e.preventDefault();d.classList.remove("over");take(e.dataTransfer.files[0])};
+  d.querySelector("button").onclick=()=>{ctx||=new AudioContext;playing?.stop();const x=voices[i].audio,b=ctx.createBuffer(1,x.length,RATE);b.copyToChannel(x,0);playing=ctx.createBufferSource();playing.buffer=b;playing.connect(ctx.destination);playing.start()};
+});
+addEventListener("dragover",e=>e.preventDefault());addEventListener("drop",e=>e.preventDefault());
+for(const s of["#view","#scale","#top"])$(s).onchange=()=>path&&spectrogram();$("#time").onchange=()=>path&&realign();
+let wait;addEventListener("resize",()=>{clearTimeout(wait);wait=setTimeout(draw,150)});
+$("#save").onclick=()=>{const a=document.createElement("a");a.download="spectrogram.png";a.href=$("#spec").toDataURL();a.click()};
+document.querySelectorAll(".box").forEach(b=>{const c=b.querySelector("canvas"),t=b.querySelector(".tip");
+  b.onmousemove=e=>{const r=c.getBoundingClientRect(),X=e.clientX-r.left,Y=e.clientY-r.top,s=c.id=="spec"?probe(X,Y):c.probe?.(X);t.style.display=s?"block":"none";t.textContent=s;t.style.left=Math.min(X+14,r.width-t.offsetWidth-4)+"px";t.style.top=Math.min(Y+14,r.height-t.offsetHeight-4)+"px"};
+  b.onmouseleave=()=>t.style.display="none"});
+</script></body></html>

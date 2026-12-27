@@ -18,6 +18,8 @@ What is new here:
   Ukrainian sound; `liltts train --added-sounds-rate 30` lets them move away from it.
 - `scripts/build_languages_data.py` makes the training data of the new languages, and `scripts/finetune_mel_stage.py`
   continues the training of the mel stage. `texts` has the sentences that were read.
+- `tools/voice-compare.html`: a page that compares two recordings by spectrum, formants, pitch, MFCC and wavelets, and explains
+  each chart (in Ukrainian). Open it in a browser; nothing is sent anywhere.
 
 Czech marks the stressed vowel with level 2, Ukrainian and English with level 1.
 
