@@ -12,7 +12,7 @@ What is new here:
 - `go/lang`: how Czech and English are read, in Go: text to sounds, stress, numbers. `go run ./cmd/notes cs` (or `en`,
   in the folder `go`) prints the sounds of each line it is given.
 - `go/cmd/frieren`: the program that speaks, in Go with ONNX Runtime, and `tts`, the command in front of it. To build
-  it, put the libraries and headers of ONNX Runtime into its folders `lib` and `include`; `setup.sh`
+  it, put the libraries and headers of ONNX Runtime into its folders `lib` and `include` and add `stress.bin`; `setup.sh`
   of [x11-aura-go](https://github.com/unra73d/x11-aura-go) downloads them.
 - 82 new sounds after the 116 Ukrainian ones (`src/liltts/added_sounds.json`). Each starts as a copy of the nearest
   Ukrainian sound; `liltts train --added-sounds-rate 30` lets them move away from it.
