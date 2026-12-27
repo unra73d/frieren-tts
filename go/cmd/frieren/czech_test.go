@@ -22,6 +22,14 @@ func TestCzechPhonemes(t *testing.T) {
 			t.Errorf("%s has id %d, there is %s", s, id, symbols[id])
 		}
 	}
+	for s, id := range englishID {
+		if symbols[id] != s {
+			t.Errorf("%s has id %d, there is %s", s, id, symbols[id])
+		}
+	}
+	if n := len(symbolID) + len(czechID) + len(englishID); n != len(symbols) {
+		t.Errorf("%d sounds, the model has %d", n, len(symbols))
+	}
 	for s, id := range symbolID {
 		if symbols[id] != s {
 			t.Errorf("%s has id %d, there is %s", s, id, symbols[id])

@@ -1,12 +1,12 @@
 #!/bin/bash
 # Reads text aloud in the voice of frieren: Ukrainian, Czech and English. Other languages and voices go to aura-frieren.
-# -v boyd is a second voice for Czech dialogues.
+# -v boyd is a second voice for dialogues in Czech and English.
 #
 #   tts "some text"      echo "some text" | tts
 #   tts -e sad "..."       emotion (default sad): neutral, excited, angry, happy, annoyed, sad, surprised,
 #                          thoughtful, curious, whispers, shouting, sarcastic, laughing, or a mix: -e sad:0.7,curious:0.5
 #   tts "Ого. [sad] Шкода." changes the emotion inside the text
-#   tts -s 1.2 "..."       speed, 0.5 to 3 (default: Ukrainian 1.3, Czech and English 1)
+#   tts -s 1.2 "..."       speed, 0.25 to 4 (default: Ukrainian 1.3, Czech and English 1)
 #   tts -l cs "..."        language: uk, cs or en. By itself it knows Czech by ě š č ř ž ů ť ď ň, or by two of á é í ý ú
 #   tts -o out.wav "..."   save to a file instead of playing
 #
@@ -42,7 +42,7 @@ if [ -z "$lang" ]; then
 	fi
 fi
 case "$voice-$lang" in
-frieren-uk | frieren-cs | frieren-en | boyd-cs) ;;
+frieren-uk | frieren-cs | frieren-en | boyd-cs | boyd-en) ;;
 *) exec "$here/aura-frieren" "${all[@]}" <<<"$text" ;;
 esac
 
@@ -50,13 +50,5 @@ export FRIEREN_VOICE_DIR="$here" LD_LIBRARY_PATH="$here/lib"
 case "$lang" in
 uk) exec "$here/frieren" frieren "${speed:-1.3}" "$emotion" ${out:+"$out"} <<<"$text" ;;
 cs) exec "$here/frieren" "$voice-cs" "${speed:-1}" "$emotion" ${out:+"$out"} <<<"$text" ;;
+en) exec "$here/frieren" "$voice-en" "${speed:-1}" "$emotion" ${out:+"$out"} <<<"$text" ;;
 esac
-if [ -z "$speed" ] || [ "$speed" = 1 ]; then
-	exec "$here/frieren" english 1 "$emotion" ${out:+"$out"} <<<"$text"
-fi
-wav="$(mktemp "${XDG_RUNTIME_DIR:-/tmp}/tts.XXXXXX.wav")"
-trap 'rm -f "$wav" "$wav.fast"' EXIT
-trap 'exit 130' INT TERM
-"$here/frieren" english 1 "$emotion" "$wav" <<<"$text"
-"$here/tempo" "$speed" "$wav" "$wav.fast" 2>/dev/null
-if [ -n "$out" ]; then cp "$wav.fast" "$out"; else pw-play "$wav.fast"; fi

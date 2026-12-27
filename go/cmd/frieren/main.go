@@ -1,8 +1,7 @@
-// Frieren reads Ukrainian and Czech text aloud with one liltts model, and English with Pocket TTS in
-// the same voice. It is the program of Aura (frieren/liltts) with Czech added. The first call starts a server, which
-// keeps the model in memory, so that the next calls answer at once.
+// Frieren reads Ukrainian, Czech and English text aloud with one liltts model. The first call starts a server,
+// which keeps the model in memory, so that the next calls answer at once.
 //
-//	frieren VOICE SPEED EMOTION [OUT.wav] < text      VOICE: frieren, boyd, frieren-cs, boyd-cs or english
+//	frieren VOICE SPEED EMOTION [OUT.wav] < text      VOICE: frieren or boyd, for Czech and English with -cs and -en
 //	frieren serve
 //
 // Build: go build -trimpath -ldflags="-s -w" -o frieren ./cmd/frieren
@@ -43,7 +42,7 @@ const (
 )
 
 var (
-	voices = []string{"frieren", "boyd"} // also with "-cs" for Czech, and "english"
+	voices = []string{"frieren", "boyd"} // also with "-cs" and "-en"
 	styles = []string{"excited", "angry", "happy", "annoyed", "sad", "surprised", "thoughtful", "curious",
 		"whispers", "shouting", "sarcastic", "laughing"}
 )
@@ -240,7 +239,6 @@ func readFrame(r io.Reader) ([]byte, error) {
 type server struct {
 	words *lexicon
 	busy  sync.Mutex // one sentence at a time
-	clone clone
 }
 
 func serve() error {
@@ -267,7 +265,7 @@ func serve() error {
 	if err != nil {
 		return err
 	}
-	s := &server{clone: clone{dir: dir}}
+	s := &server{}
 	if s.words, err = openLexicon(words); err != nil {
 		return err
 	}
@@ -342,12 +340,13 @@ var (
 // speak sends the sound of the text, sentence by sentence.
 func (s *server) speak(w io.Writer, req request) error {
 	voice := slices.Index(voices, strings.ToLower(req.Voice))
-	english := strings.EqualFold(req.Voice, "english")
-	name, czech := strings.CutSuffix(strings.ToLower(req.Voice), "-cs")
-	if czech {
-		voice = slices.Index(voices, name)
+	read, laugh := s.words.phonemize, " Ха-ха-ха! "
+	if name, ok := strings.CutSuffix(strings.ToLower(req.Voice), "-cs"); ok {
+		voice, read, laugh = slices.Index(voices, name), czechPhonemes, " Cha cha cha! "
+	} else if name, ok := strings.CutSuffix(strings.ToLower(req.Voice), "-en"); ok {
+		voice, read, laugh = slices.Index(voices, name), englishPhonemes, " Ha ha ha! "
 	}
-	if voice < 0 && !english {
+	if voice < 0 {
 		return fmt.Errorf("unknown voice %q", req.Voice)
 	}
 	if !(req.Speed >= 0.25 && req.Speed <= 4) {
@@ -357,30 +356,9 @@ func (s *server) speak(w io.Writer, req request) error {
 	if err != nil {
 		return err
 	}
-	laugh := " Ха-ха-ха! "
-	if english {
-		laugh = " Ha ha ha! "
-	}
-	if czech {
-		laugh = " Cha cha cha! "
-	}
 	text := sub(breathRE, sub(laughRE, req.Text, laugh), " ")
-	read := s.words.phonemize
-	if czech {
-		read = czechPhonemes
-	}
 	said := false
 	part := func(text string) error {
-		if english {
-			// Not cut into sentences here: the model mumbles short ones.
-			if text = strings.Join(sentences(text), " "); text == "" {
-				return nil
-			}
-			return s.clone.speak(text, weights, func(audio []byte) error {
-				said = true
-				return writeFrame(w, frameAudio, audio)
-			})
-		}
 		for _, sentence := range sentences(text) {
 			for _, p := range utterances(sentence, read) {
 				s.busy.Lock()
@@ -512,10 +490,30 @@ func utterances(text string, read func(string) (ids, stress []int64)) (all []pho
 	return
 }
 
-// czechPhonemes: the Czech sounds follow the Ukrainian symbols in the table of the model.
-func czechPhonemes(text string) (ids, stress []int64) {
-	for _, n := range lang.Czech(text) {
-		id, ok := czechID[n.Symbol]
+// The ids of the new sounds follow the Ukrainian ones: first Czech, then English.
+var (
+	czechID   = soundIDs(lang.CzechSounds, 0)
+	englishID = soundIDs(lang.EnglishSounds, len(lang.CzechSounds))
+)
+
+func soundIDs(sounds []lang.Sound, after int) map[string]int64 {
+	m := map[string]int64{}
+	for i, s := range sounds {
+		m[s.Symbol] = int64(len(symbolID) + after + i)
+	}
+	return m
+}
+
+func czechPhonemes(text string) (ids, stress []int64) { return noteIDs(lang.Czech(text), czechID) }
+
+func englishPhonemes(text string) (ids, stress []int64) {
+	return noteIDs(lang.English(text), englishID)
+}
+
+// noteIDs gives nil when there is nothing to say.
+func noteIDs(notes []lang.Note, own map[string]int64) (ids, stress []int64) {
+	for _, n := range notes {
+		id, ok := own[n.Symbol]
 		if !ok {
 			id = symbolID[n.Symbol]
 		}
@@ -523,11 +521,3 @@ func czechPhonemes(text string) (ids, stress []int64) {
 	}
 	return
 }
-
-var czechID = func() map[string]int64 {
-	m := map[string]int64{}
-	for i, s := range lang.CzechSounds {
-		m[s.Symbol] = int64(len(symbolID) + i)
-	}
-	return m
-}()

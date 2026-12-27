@@ -34,4 +34,5 @@ LICENSE). The new material uses:
   ones of the first models.
 - ParCzech4Speech (https://huggingface.co/datasets/ufal/parczech4speech-segmented, CC BY): recordings of Czech speakers,
   converted to the voice of the model.
-- Pocket TTS by Kyutai (https://github.com/kyutai-labs/pocket-tts, CC-BY-4.0): it reads the English sentences.
+- Pocket TTS by Kyutai (https://github.com/kyutai-labs/pocket-tts, CC-BY-4.0): it read the English sentences used for
+  training, which were then converted to the voice of the model.
