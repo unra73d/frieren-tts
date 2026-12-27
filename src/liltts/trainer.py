@@ -21,7 +21,7 @@ from .config import Config, data_config
 from .critics import Critics, adversarial_loss, critic_loss, feature_matching_loss
 from .objective import DEFAULT_WEIGHTS, TERMS, Draws, ModelSide, training_losses
 from .records import file_hash
-from .text import FRONTEND_IDENTITY, frontend_fingerprint
+from .text import FRONTEND_IDENTITY, NEAR_ID, SYMBOL_COUNTS, frontend_fingerprint
 
 BETAS, EPSILON, WEIGHT_DECAY = (0.8, 0.99), 1e-8, 0.01
 CRITIC_GRADIENT_LIMIT = 10.0
@@ -37,7 +37,8 @@ RECIPE_FLAGS = ("frames_per_batch", "batch_rows_limit", "learning_rate", "warmup
 VALIDATION_MONITORS = ("pause_presence_accuracy", "pause_frames_ratio", "pitch_miss_semitones",
                        "pitch_variation_ratio", "loudness_variation_ratio", "voiced_flag_accuracy",
                        "total_frames_ratio", "total_frames_miss", "focus_accuracy")
-ADDED_FREELY = ("voice_names", "style_names", "has_focus_word", "voiceless_style_names")
+SYMBOL_TABLE = "model.text_stage.symbol_table.weight"
+ADDED_FREELY = ("symbol_count", "voice_names", "style_names", "has_focus_word", "voiceless_style_names")
 DEADLINE_REREAD_SECONDS = 30.0
 
 
@@ -69,6 +70,8 @@ def build_recipe(args):
         recipe["oversample"] = {prefix: int(times) for prefix, times in args.oversample.items()}
     if args.bf16:
         recipe["bf16"] = True
+    if args.added_sounds_rate != 1:
+        recipe["added_sounds_rate"] = args.added_sounds_rate
     for name in ("styles", "focus", "strengths"):
         if getattr(args, name) is not None:
             recipe[name] = file_hash(getattr(args, name))
@@ -210,7 +213,14 @@ class Trainer:
         loss.backward()
         tensors = [tensor for _, tensor in self.side.ordered()]
         norm = clip_grad_norm_(tensors, recipe["gradient_limit"], error_if_nonfinite=self.tests)
+        # The sounds of other languages start as copies of Ukrainian ones, and at the usual rate they stay beside them.
+        times, first = recipe.get("added_sounds_rate", 1.0), SYMBOL_COUNTS[0]
+        table = dict(self.side.ordered())[SYMBOL_TABLE][first:] if times != 1.0 else None
+        before = None if table is None else table.detach().clone()
         self.optimizer.step()
+        if table is not None:
+            with torch.no_grad():
+                table.copy_(before + times * (table - before))
         if trace is not None:
             trace.update(outcome=outcome, learning_rate=rate, critic_learning_rate=critic_rate, recorded_share=share)
         result.update(loss=loss.detach(), gradient_norm=norm, frames_seen=sum(row_frames),
@@ -395,11 +405,18 @@ def branch(trainer, data, checkpoint, other_data=False, new_voices_from=None):
         return list(new.get(key, ()))[:len(former)] == former
 
     if rest(old) != rest(new) or not extends("voice_names") or not extends("style_names") \
+            or new["symbol_count"] < old["symbol_count"] \
             or (old.get("has_focus_word", False) and not new.get("has_focus_word", False)):
-        raise ValueError("a new run may only add voices and styles after the existing ones, and the focus stage")
+        raise ValueError("a new run may only add sounds, voices and styles after the existing ones, and the focus stage")
 
     stored = checkpoint["model_side_tensors"]
     loaded = load_tolerantly(trainer.side, stored)
+    if new["symbol_count"] > old["symbol_count"]:
+        table = dict(trainer.side.ordered())[SYMBOL_TABLE]
+        with torch.no_grad():
+            for number in range(old["symbol_count"], new["symbol_count"]):
+                table[number] = stored[SYMBOL_TABLE][NEAR_ID[number]]
+        loaded["new_sounds"] = new["symbol_count"] - old["symbol_count"]
     added = new["voice_names"][len(old["voice_names"]):]
     if added:
         donors = [] if new_voices_from is None else [name.strip() for name in new_voices_from.split(",")]
@@ -444,6 +461,8 @@ def add_arguments(parser):
     add("--steps", type=int, default=100000, help="the step at which training ends (a total)")
     add("--learning-rate", type=float, default=3e-4)
     add("--warmup-steps", type=int, default=1000, help="steps of the linear warm-up")
+    add("--added-sounds-rate", type=float, default=1.0,
+        help="how many times larger the steps of the symbols of other languages are")
     add("--rate-half-life", type=float, default=100000, help="steps in which the rate halves")
     add("--gradient-limit", type=float, default=10.0, help="limit of the gradient norm of the model side")
     add("--loss-weights", type=json.loads, default={},
@@ -481,7 +500,7 @@ def check_arguments(args, parser):
                  "report_every", "excerpts_per_row", "adversarial_fade_in"):
         if getattr(args, name) < 1:
             parser.error(f"--{name.replace('_', '-')} must be at least 1")
-    for name in ("time_limit", "learning_rate", "rate_half_life"):
+    for name in ("time_limit", "learning_rate", "rate_half_life", "added_sounds_rate"):
         if not getattr(args, name) > 0:
             parser.error(f"--{name.replace('_', '-')} must be positive")
     if not 0 <= args.recorded_share_final <= 1:

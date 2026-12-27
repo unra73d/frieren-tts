@@ -1,3 +1,33 @@
+# frieren-tts
+
+A fork of [liltts](https://github.com/skypro1111/liltts) that speaks Ukrainian and Czech in one voice, called
+`frieren`, with the emotions of the original. English is being trained. The model has 17 million parameters and runs on
+the processor, many times faster than real time.
+
+**Models** are in the [releases](https://github.com/unra73d/frieren-tts/releases): the ONNX file for speaking and the
+checkpoint for further training.
+
+What is new here:
+
+- `go/lang`: how Czech and English are read, in Go: text to sounds, stress, numbers. `go run ./cmd/notes cs` (or `en`,
+  in the folder `go`) prints the sounds of each line it is given.
+- `go/cmd/frieren`: the program that speaks, in Go with ONNX Runtime, and `tts`, the command in front of it. To build
+  it, put the libraries and headers of ONNX Runtime and sherpa-onnx into its folders `lib` and `include`; `setup.sh`
+  of [x11-aura-go](https://github.com/unra73d/x11-aura-go) downloads them.
+- 82 new sounds after the 116 Ukrainian ones (`src/liltts/added_sounds.json`). Each starts as a copy of the nearest
+  Ukrainian sound; `liltts train --added-sounds-rate 30` lets them move away from it.
+- `scripts/build_languages_data.py` makes the training data of the new languages, and `scripts/finetune_mel_stage.py`
+  continues the training of the mel stage. `texts` has the sentences that were read.
+
+Czech marks the stressed vowel with level 2, Ukrainian and English with level 1.
+
+frieren-tts is under the GNU General Public License 3 (`LICENSE`). The code of liltts in it was published under the
+Apache License 2.0 (`LICENSE.liltts`); `NOTICE` names it and the other sources.
+
+The rest of this file is the README of liltts.
+
+---
+
 # liltts
 
 **English** | [Українська](README.uk.md)
@@ -419,7 +449,7 @@ one, and exits with status 1 when any line differs.
 
 ## Licence and credits
 
-The code is under the Apache License 2.0 (`LICENSE`). The trained weights
+The code of liltts is under the Apache License 2.0 (`LICENSE.liltts`). The trained weights
 (https://huggingface.co/skypro1111/liltts) are published separately under the MIT licence, and the
 dataset (https://huggingface.co/datasets/skypro1111/ukrainian_emotional_dataset) under
 CC BY 4.0.

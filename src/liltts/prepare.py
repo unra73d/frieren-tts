@@ -4,7 +4,6 @@ Symbols are not looked at here; they are a separate layer (annotate.py), so the 
 signal analysis survives any change of the front end or of the aligner.
 """
 
-import fcntl
 import io
 import json
 import sys
@@ -14,6 +13,12 @@ from multiprocessing import get_context
 from pathlib import Path
 
 import numpy as np
+
+try:
+    import fcntl
+except ImportError:     # Windows
+    fcntl = None
+    import msvcrt
 
 from .config import data_config
 from .features import acoustic_fingerprint, acoustic_record, analyse, frame_count, write_feature_file
@@ -102,7 +107,11 @@ def split_lock(path):
     """Two preparations of one split must not run at once; different splits may."""
     with open(path, "a") as handle:
         try:
-            fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            if fcntl:
+                fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            else:
+                handle.seek(0)
+                msvcrt.locking(handle.fileno(), msvcrt.LK_NBLCK, 1)
         except OSError:
             raise RuntimeError(f"{path}: another preparation of this split is running") from None
         yield

@@ -10,7 +10,7 @@ import torch
 
 from .recogniser import FRAME_MIDDLE_SECONDS, FRAME_SECONDS, NAME, posteriors
 from .records import dec
-from .text import GAP, PUNCTUATION, SOUNDING_IDS, SYMBOL_ID, VOWEL_IDS
+from .text import GAP, NEAR_ID, PUNCTUATION, SOUNDING_IDS, SYMBOL_ID, VOWEL_IDS
 from .ukrainian import FRICATIVES, VOICELESS
 
 ALIGNMENT_VERSION = 2
@@ -20,8 +20,16 @@ SILENCE_BELOW_PEAK_DB, SILENCE_ABOVE_FLOOR_DB, SILENCE_CEILING_BELOW_PEAK_DB = 4
 ENERGY_WINDOW = 512
 WEAK_PROBABILITY = 0.1
 
-VOICELESS_IDS = frozenset(SYMBOL_ID[s] for s in VOICELESS)
-FRICATIVE_IDS = frozenset(SYMBOL_ID[s] for s in FRICATIVES)
+
+
+def _with_near(sounds):
+    """The ids of the sounds and of those of other languages that start from them."""
+    ids = {SYMBOL_ID[s] for s in sounds}
+    return frozenset(ids | {n for n, near in NEAR_ID.items() if near in ids})
+
+
+VOICELESS_IDS = _with_near(VOICELESS)
+FRICATIVE_IDS = _with_near(FRICATIVES)
 _PAUSE_MARKS = tuple(SYMBOL_ID[s] for s in (",", ".", "?", "!", ";", ":", "—", "…"))
 _ALL_MARKS = tuple(SYMBOL_ID[s] for s in PUNCTUATION)
 _GAP_ID = SYMBOL_ID[GAP]

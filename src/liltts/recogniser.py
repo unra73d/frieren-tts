@@ -10,7 +10,7 @@ from pathlib import Path
 import numpy as np
 import torch
 
-from .text import SOUNDING_IDS, SYMBOL_ID, SYMBOLS, UNKNOWN
+from .text import ADDED_SOUNDS, SOUNDING_IDS, SYMBOL_ID, SYMBOLS, UNKNOWN
 
 NAME = "facebook/wav2vec2-lv-60-espeak-cv-ft"
 RATE_HZ = 16000
@@ -38,6 +38,16 @@ for _label, _sounds in _LABELS.items():
         SYMBOL_LABEL[_sound] = _label
         if _sound + _LENGTH in SYMBOL_ID:
             SYMBOL_LABEL[_sound + _LENGTH] = _label
+
+# Czech: a sound not listed here has the label of the Ukrainian sound it starts from.
+_CZECH = {"ť": "c", "ď": "ɟ", "ň": "ɲ", "ŋ": "ŋ", "ř": "r̝", "ř̥": "r̝̊", "v": "v", "l": "l", "dž": "dʒ", "e": "ɛ", "i": "ɪ",
+          "á": "aː", "é": "ɛː", "í": "iː", "ó": "oː", "ú": "uː", "u̯": "u"}
+# English likewise; most of its sounds are written as the recogniser writes them.
+_ENGLISH = {s: s for s in ("θ ð w ɾ ɹ v ŋ æ ʌ ə aʊ aɪ ɛ ɚ eɪ ɪ oʊ ɔɪ ʊ tʃ dʒ h l").split()} | {
+    "ɑ": "ɑː", "ɔ": "ɔː", "ɝ": "ɜː", "i": "iː", "u": "uː"}
+for _symbol, _near in ADDED_SOUNDS:
+    _language, _sound = _symbol.split("/")
+    SYMBOL_LABEL[_symbol] = (_CZECH if _language == "cs" else _ENGLISH).get(_sound, SYMBOL_LABEL[_near])
 
 
 def label_ids(vocabulary):

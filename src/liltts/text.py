@@ -5,25 +5,39 @@ import json
 import os
 import re
 from dataclasses import dataclass, field
+from functools import lru_cache
+from pathlib import Path
 
 from . import ukrainian as rules
 
 PAD, START, END, GAP, UNKNOWN = SPECIALS = ("<pad>", "<bos>", "<eos>", "<sp>", "<unk>")
 PUNCTUATION = (",", ".", "?", "!", ";", ":", '"', "'", "(", ")", "—", "…")
 # The order is frozen: trained tables are indexed by it.
-SYMBOLS = SPECIALS + PUNCTUATION + tuple(rules.CONSONANTS) + tuple(rules.VOWELS)
+UKRAINIAN_SYMBOLS = SPECIALS + PUNCTUATION + tuple(rules.CONSONANTS) + tuple(rules.VOWELS)
+# Sounds of other languages come after them, each with the Ukrainian sound it starts from. The file is
+# written by `notes inventory` (go/), which also reads the texts of these languages.
+ADDED_SOUNDS = tuple(map(tuple, json.loads(Path(__file__).with_name("added_sounds.json").read_text(encoding="utf-8"))))
+SYMBOLS = UKRAINIAN_SYMBOLS + tuple(symbol for symbol, _ in ADDED_SOUNDS)
+# How many symbols a model may have: Ukrainian alone, with Czech, with Czech and English.
+SYMBOL_COUNTS = tuple(len(UKRAINIAN_SYMBOLS) + sum(symbol.split("/")[0] in languages for symbol, _ in ADDED_SOUNDS)
+                      for languages in ((), ("cs",), ("cs", "en")))
 SYMBOL_ID = {symbol: index for index, symbol in enumerate(SYMBOLS)}
 
-SOUNDING_IDS = frozenset(SYMBOL_ID[s] for s in (UNKNOWN,) + tuple(rules.CONSONANTS) + tuple(rules.VOWELS))
-VOWEL_IDS = frozenset(SYMBOL_ID[s] for s in rules.VOWELS)
+# The place among the symbols of the sound that a symbol starts from; itself for a Ukrainian one.
+NEAR_ID = {SYMBOL_ID[s]: SYMBOL_ID[near] for s, near in ADDED_SOUNDS}
+
+SOUNDING_IDS = frozenset(SYMBOL_ID[s] for s in (UNKNOWN,) + SYMBOLS[len(SPECIALS + PUNCTUATION):])
+VOWEL_IDS = frozenset(n for s, n in SYMBOL_ID.items() if SYMBOLS[NEAR_ID.get(n, n)] in rules.VOWELS)
 CLOSING_IDS = frozenset(SYMBOL_ID[s] for s in (".", "?", "!", "…"))
 
 # Data strings, deliberately not derived from the package name: the identity is hashed
 # into every checkpoint and the variable is read by users' scripts.
 FRONTEND_NAME = "uk"
 FRONTEND_IDENTITY = {"frontend_version": "uk-1", "language": "uk", "phonemizer": "liltts.ukrainian",
-                     "symbols": list(SYMBOLS)}
+                     "symbols": list(UKRAINIAN_SYMBOLS)}
 AUTO_STRESS_VARIABLE = "LILTTS_AUTO_STRESS"
+# A JSON-lines file of texts that were read elsewhere: {"text", "symbols", "stress"}.
+NOTES_VARIABLE = "LILTTS_NOTES"
 # A private-use character a caller may put into a text: it is not spoken and changes no symbol;
 # `Phonemes.marks` gives, for each one, the position of the first symbol of the word after it
 # (inside a word it counts as standing after that word). See liltts.speak, speed tags.
@@ -106,9 +120,31 @@ def _words_in(text):
     return sum(len(rules.phrase_words(piece)) for piece in _pieces(text) if piece not in PUNCTUATION)
 
 
+@lru_cache(maxsize=1)
+def _notes(path):
+    with open(path, encoding="utf-8") as handle:
+        return {row["text"]: row for row in map(json.loads, handle)}
+
+
+def _read_elsewhere(text):
+    path = os.environ.get(NOTES_VARIABLE)
+    row = _notes(path).get(text) if path else None
+    if row is None:
+        return None
+    if len(row["symbols"]) != len(row["stress"]):
+        raise ValueError(f"{path}: symbols and stress differ in length: {text!r}")
+    result = Phonemes()
+    for symbol, level in zip(row["symbols"], row["stress"]):
+        result._append(symbol, level)
+    return result
+
+
 def phonemize(text, auto_stress=None):
     if not isinstance(text, str) or not text.strip():
         raise ValueError("the text must be a non-empty string")
+    ready = _read_elsewhere(text)
+    if ready is not None:
+        return ready
     if auto_stress is None:
         auto_stress = os.environ.get(AUTO_STRESS_VARIABLE) != "0"
     # Marks are taken out before anything reads the text, so that they change neither the reading of a

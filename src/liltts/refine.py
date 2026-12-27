@@ -9,7 +9,7 @@ import torch
 import torch.nn.functional as F
 from torch import nn
 
-from .text import SOUNDING_IDS, SYMBOL_ID, UNKNOWN
+from .text import SOUNDING_IDS, SYMBOL_ID, SYMBOLS, UKRAINIAN_SYMBOLS, UNKNOWN
 
 FIRST_SOUND_ID = 17
 SILENCE_CLASS, UNKNOWN_CLASS, CLASSES = 99, 100, 101
@@ -24,6 +24,8 @@ LOSS_REPORT_EVERY = 1000
 def symbol_class(n):
     if n == SYMBOL_ID[UNKNOWN]:
         return UNKNOWN_CLASS
+    if n >= len(UKRAINIAN_SYMBOLS):     # sounds of other languages come after the rest
+        return CLASSES + n - len(UKRAINIAN_SYMBOLS)
     return n - FIRST_SOUND_ID if n in SOUNDING_IDS else SILENCE_CLASS
 
 
@@ -35,12 +37,12 @@ def fold_of(text_hash):
 class FrameClassifier(nn.Module):
     """Scaled mel frames [B, T, bands] and a voice id per frame -> class logits; sees 11 frames."""
 
-    def __init__(self, bands, voices):
+    def __init__(self, bands, voices, classes=CLASSES):
         super().__init__()
         self.input_conv = nn.Conv1d(bands, WIDTH, 5, padding=2)
         self.voice_table = nn.Embedding(voices, WIDTH)
         self.convs = nn.ModuleList(nn.Conv1d(WIDTH, WIDTH, 3, padding=1) for _ in range(3))
-        self.output_conv = nn.Conv1d(WIDTH, CLASSES, 1)
+        self.output_conv = nn.Conv1d(WIDTH, classes, 1)
 
     def forward(self, mel, voice):
         y = self.input_conv(mel.transpose(1, 2)) + self.voice_table(voice).transpose(1, 2)
@@ -106,6 +108,9 @@ def refine_counts(rows, config, passes, band, device="cpu", log=print, steps=Non
     if min(stop - start for start, stop in ranges) <= 2 * window_frames:
         raise ValueError("too few frames to refine: each half of the recordings needs more than two windows")
     classes = [[symbol_class(n) for n in rows[i]["ids"]] for i in order]
+    # Ukrainian recordings alone are refined as before, with the classes of Ukrainian.
+    added = any(n >= CLASSES for row in classes for n in row)
+    class_count = CLASSES + (len(SYMBOLS) - len(UKRAINIAN_SYMBOLS) if added else 0)
     first = [list(rows[i]["counts"]) for i in order]
 
     generator = torch.Generator().manual_seed(SEED)     # window positions
@@ -117,7 +122,7 @@ def refine_counts(rows, config, passes, band, device="cpu", log=print, steps=Non
         updated, correct = list(current), 0
         for held_out in range(FOLDS):
             low, high = ranges[1 - held_out]
-            model = FrameClassifier(mel.shape[1], len(config.voice_names)).to(device)
+            model = FrameClassifier(mel.shape[1], len(config.voice_names), class_count).to(device)
             optimiser = torch.optim.AdamW(model.parameters(), lr=LEARNING_RATE, weight_decay=WEIGHT_DECAY)
             schedule = torch.optim.lr_scheduler.OneCycleLR(optimiser, max_lr=LEARNING_RATE, total_steps=steps)
             for step in range(1, steps + 1):
@@ -131,7 +136,7 @@ def refine_counts(rows, config, passes, band, device="cpu", log=print, steps=Non
                 schedule.step()
                 if step % LOSS_REPORT_EVERY == 1 or step == steps:
                     log(f"refinement pass {number}, held-out half {held_out}: step {step}, loss {loss.item():.4f}")
-            prior = torch.bincount(labels[low:high], minlength=CLASSES).clamp(min=1).double()
+            prior = torch.bincount(labels[low:high], minlength=class_count).clamp(min=1).double()
             prior = (prior / prior.sum()).log()
             model.eval()
             for row in (i for i, fold in enumerate(folds) if fold == held_out):

@@ -268,7 +268,7 @@ def example_inputs(model, symbols=24):
     """The inputs the graph is traced with (random ids from a fixed seed, so exports repeat)."""
     generator = torch.Generator().manual_seed(0)
     one = torch.ones(1)
-    inputs = (torch.randint(5, len(SYMBOLS), (1, symbols), generator=generator),
+    inputs = (torch.randint(5, model.config.symbol_count, (1, symbols), generator=generator),
               torch.zeros(1, symbols, dtype=torch.long), torch.zeros(1, dtype=torch.long), one, torch.zeros(1), one)
     if model.has_styles:
         weights = torch.zeros(1, len(model.config.style_names) + 1)
@@ -279,7 +279,7 @@ def example_inputs(model, symbols=24):
 def metadata(model):
     config = model.config
     return {"sample_rate": config.sampling_rate_hz, "hop": config.frame_shift_samples,
-            "voices": list(config.voice_names), "symbols": list(SYMBOLS), "max_tokens": config.symbol_limit,
+            "voices": list(config.voice_names), "symbols": list(SYMBOLS[:config.symbol_count]), "max_tokens": config.symbol_limit,
             "max_frames": config.frame_limit, "step": getattr(model, "step", None),
             "frontend": FRONTEND_IDENTITY["phonemizer"], "frontend_fingerprint": frontend_fingerprint(),
             "inputs": list(input_names(model)), "outputs": list(OUTPUT_NAMES), "styles": list(config.style_names),

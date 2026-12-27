@@ -7,7 +7,7 @@ name = "liltts"
 version = "0.1.0"
 description = "Ukrainian text-to-speech: inference, ONNX export, web export, data preparation and training"
 readme = "README.md"
-license = {text = "Apache-2.0"}
+license = {text = "GPL-3.0-only"}
 requires-python = ">=3.10"
 dependencies = ["torch>=2.9", "numpy", "soundfile", "num2words", "ukrainian-word-stress"]
 
@@ -26,6 +26,9 @@ liltts = "liltts.cli:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
+
+[tool.setuptools.package-data]
+liltts = ["*.json"]
 
 [tool.pytest.ini_options]
 pythonpath = ["src"]

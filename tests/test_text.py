@@ -10,14 +10,15 @@ def plain(sentence, **options):
 
 
 def test_inventory_order_and_classes():
-    assert len(text.SYMBOLS) == 116
+    assert len(text.UKRAINIAN_SYMBOLS) == 116 and text.SYMBOLS[:116] == text.UKRAINIAN_SYMBOLS
     assert text.SYMBOLS[:5] == ("<pad>", "<bos>", "<eos>", "<sp>", "<unk>")
     assert "".join(text.SYMBOLS[5:17]) == ",.?!;:\"'()—…"
     assert text.SYMBOLS[17:21] == ("p", "pʲ", "pː", "pʲː")
     assert text.SYMBOLS[101:110] == ("d͡ʒ", "d͡ʒʲ", "d͡ʒː", "d͡ʒʲː", "j", "jː", "w", "ʍ", "u̯")
-    assert text.SYMBOLS[110:] == ("ɑ", "ɛ", "i", "ɪ", "u", "ɔ")
-    assert text.SOUNDING_IDS == {4} | set(range(17, 116))
-    assert text.VOWEL_IDS == set(range(110, 116))
+    assert text.SYMBOLS[110:116] == ("ɑ", "ɛ", "i", "ɪ", "u", "ɔ")
+    assert text.SOUNDING_IDS == {4} | set(range(17, len(text.SYMBOLS)))
+    assert text.VOWEL_IDS == set(range(110, 116)) | {text.SYMBOL_ID["cs/" + v] for v in "aeiouáéíóú"} \
+        | {text.SYMBOL_ID["en/" + v] for v in "ɑ æ ʌ ə ɔ aʊ aɪ ɛ ɝ ɚ eɪ ɪ i oʊ ɔɪ ʊ u".split()}
     assert text.CLOSING_IDS == {6, 7, 8, 16}
 
 

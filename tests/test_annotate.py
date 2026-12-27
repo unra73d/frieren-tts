@@ -436,7 +436,8 @@ def test_classes_and_folds():
     assert symbol_class(SYMBOL_ID["p"]) == 0 and symbol_class(SYMBOL_ID["ɔ"]) == 98
     assert {symbol_class(SYMBOL_ID[s]) for s in ("<bos>", "<eos>", "<sp>", ",", "…", "<pad>")} == {99}
     assert symbol_class(SYMBOL_ID["<unk>"]) == 100
-    assert sorted(symbol_class(n) for n in range(len(SYMBOLS)) if n >= 17) == list(range(99))
+    assert sorted(symbol_class(n) for n in range(116) if n >= 17) == list(range(99))
+    assert [symbol_class(n) for n in range(116, len(SYMBOLS))] == list(range(101, 101 + len(SYMBOLS) - 116))
     assert fold_of("0000000f" + "0" * 56) == 1 and fold_of("fffffffe" + "f" * 56) == 0
 
 

@@ -89,7 +89,7 @@ def test_excerpt_positions():
 def test_flags_and_defaults():
     # The flag names are an interface: wrappers pass them and the recipe keys are derived from them.
     flags = """--train --validation --output --config --device --steps --frames-per-batch --batch-rows-limit
-        --learning-rate --warmup-steps --rate-half-life --gradient-limit --loss-weights --adversarial-from
+        --learning-rate --warmup-steps --added-sounds-rate --rate-half-life --gradient-limit --loss-weights --adversarial-from
         --adversarial-share --adversarial-fade-in --matching-weight --adversarial-factor-limit --excerpt-samples
         --excerpts-per-row --recorded-only-steps --recorded-fade-steps --recorded-share-final --balanced-rows
         --oversample --validation-rows --checkpoint-every --milestone-every --report-every --seed --time-limit
@@ -97,7 +97,7 @@ def test_flags_and_defaults():
         --new-voices-from --halt-file --keep-recorded-voicing --lazy-read --bf16 --compile --lazy-checks
         --max-parameters""".split()
     commands = next(action for action in cli.build_parser()._actions if getattr(action, "choices", None))
-    assert set(commands.choices["train"]._option_string_actions) == set(flags) | {"-h", "--help"} and len(flags) == 47
+    assert set(commands.choices["train"]._option_string_actions) == set(flags) | {"-h", "--help"} and len(flags) == 48
     assert set(commands.choices["container"]._option_string_actions) == {"-h", "--help", "--checkpoint", "--output"}
     assert "--noise-input" in commands.choices["export-onnx"]._option_string_actions
     args = parse()

@@ -46,24 +46,24 @@ def test_label_table():
             for symbol in symbols.split():
                 assert symbol not in expected
                 expected[symbol] = label
-    assert SYMBOL_LABEL == expected
-    assert {SYMBOL_ID[symbol] for symbol in expected} == SOUNDING_IDS and len(expected) == 100
+    assert {s: label for s, label in SYMBOL_LABEL.items() if "/" not in s} == expected
+    assert {SYMBOL_ID[symbol] for symbol in expected} == {n for n in SOUNDING_IDS if n < 116} and len(expected) == 100
     assert len(set(expected.values())) == 40
     assert [ord(c) for c in SYMBOL_LABEL["ɡ"] + SYMBOL_LABEL["l"] + SYMBOL_LABEL["ʃʲ"]] == [0x261, 0x26D, 0x255]
     assert SYMBOL_LABEL["t͡s"] == "ts" and SYMBOL_LABEL["d͡ʒʲ"] == "dʒ"       # two letters, no tie
 
-    vocabulary = {label: n for n, label in enumerate(["<pad>"] + sorted(set(expected.values())))}
+    vocabulary = {label: n for n, label in enumerate(["<pad>"] + sorted(set(SYMBOL_LABEL.values())))}
     labels = label_ids(vocabulary)
     assert set(labels) == SOUNDING_IDS and labels[SYMBOL_ID["ɪ"]] == labels[SYMBOL_ID["i"]] == vocabulary["i"]
     del vocabulary["ɕ"], vocabulary["a"]
-    with pytest.raises(ValueError, match="no label for: ʃʲ ʃʲː ɑ$"):
+    with pytest.raises(ValueError, match="no label for: ʃʲ ʃʲː ɑ cs/a$"):
         label_ids(vocabulary)
 
 
 def test_symbol_classes():
-    assert sorted(VOICELESS_IDS) == [*range(17, 21), *range(25, 29), *range(33, 37), *range(41, 49), *range(53, 57),
+    assert sorted(n for n in VOICELESS_IDS if n < 116) == [*range(17, 21), *range(25, 29), *range(33, 37), *range(41, 49), *range(53, 57),
                                      *range(61, 65), *range(89, 93), *range(97, 101), 108]
-    assert sorted(FRICATIVE_IDS) == [*range(41, 49), *range(53, 57), *range(61, 65)]
+    assert sorted(n for n in FRICATIVE_IDS if n < 116) == [*range(41, 49), *range(53, 57), *range(61, 65)]
     assert list(method_record(9).items()) == [
         ("alignment_version", 2), ("aligner", "facebook/wav2vec2-lv-60-espeak-cv-ft"),
         ("onset_offset_seconds", -0.019), ("min_pause_frames", 9), ("silence_below_peak_db", 45.0),

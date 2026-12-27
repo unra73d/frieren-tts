@@ -3,7 +3,7 @@
 import json
 from dataclasses import InitVar, dataclass, fields
 
-from .text import SYMBOLS
+from .text import SYMBOL_COUNTS
 
 NEURAL, SOURCE_FILTER = "neural", "source_filter"
 # Written only when they differ from these values.
@@ -20,7 +20,7 @@ class Config:
     sampling_rate_hz: int = 24000
     frame_shift_samples: int = 256
     voice_names: tuple = ("voice",)
-    symbol_count: int = len(SYMBOLS)
+    symbol_count: int = SYMBOL_COUNTS[0]        # or a later one, with other languages
     model_width: int = 192
     attention_heads: int = 4
     block_inner_width: int = 640
@@ -87,8 +87,8 @@ class Config:
             if not condition:
                 raise ValueError(f"invalid configuration: {message}")
 
-        require(self.symbol_count == len(SYMBOLS),
-                f"symbol_count is {self.symbol_count}, the front end has {len(SYMBOLS)} symbols")
+        require(self.symbol_count in SYMBOL_COUNTS,
+                f"symbol_count is {self.symbol_count}, the front end has {' or '.join(map(str, SYMBOL_COUNTS))} symbols")
         require(self.attention_heads >= 1 and self.model_width % self.attention_heads == 0
                 and self.head_width % 2 == 0, "model_width must give every attention head an even width")
         require(self.voice_names and len(set(self.voice_names)) == len(self.voice_names),
