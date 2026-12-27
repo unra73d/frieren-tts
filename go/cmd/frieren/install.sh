@@ -5,7 +5,7 @@ set -euo pipefail
 umask 022
 from="${1:-$(dirname "$(readlink -f "$0")")/files}" prefix="${PREFIX:-/usr/local}"
 to="$prefix/share/frieren"
-for f in frieren tts model.onnx stress.bin lib/libonnxruntime.so; do
+for f in frieren tts frieren.onnx stress.bin lib/libonnxruntime.so; do
 	[ -e "$from/$f" ] || { echo "Error: there is no $from/$f" >&2; exit 1; }
 done
 link="$(readlink "$prefix/bin/tts" || true)"

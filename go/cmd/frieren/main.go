@@ -269,7 +269,7 @@ func serve() error {
 	if s.words, err = openLexicon(words); err != nil {
 		return err
 	}
-	if err := loadModel(filepath.Join(dir, "model.onnx"), 2); err != nil {
+	if err := loadModel(filepath.Join(dir, "frieren.onnx"), 2); err != nil {
 		return err
 	}
 	releaseMemory()
